@@ -1,0 +1,73 @@
+# メンテナンス時間での自動適用の設定例。新旧の版を同時に動かせないコンポーネントと、
+# カナリアで外れた修正版をこの時間に適用すると決めたコンポーネントが使う（ADR-0064）
+# 判断と根拠: docs/adr/0062-scheduled-maintenance-when-app-cannot-overlap.md
+# 使い方の説明: docs/scheduled-maintenance.md
+# 値はすべて提案である
+version: 1
+timezone: "Asia/Tokyo"
+approval:
+  approved_by: "<ROLE>"
+  approved_on: "<YYYY-MM-DD>"
+  # 期限を過ぎたら停止を始めず、人に知らせる。時刻や長さを変えるときも承認を取り直す
+  valid_days: 365
+  warn_before_days: 30
+schedule:
+  every: day
+  starts_at: "03:00"
+  max_minutes: 30
+  # 再開後の見守り（5 分）と、旧版へ戻す時間（10 分）の分を残す。残りがこれを切ったら、確認を打ち切って戻す
+  reserve_for_watch_and_rollback_minutes: 15
+  # この時点までにできた候補だけを適用する
+  candidate_cutoff_minutes_before: 60
+  # 緊急と至急の候補は、この時点までにできれば、その日の回に入れて掲示を差し替える
+  emergency_cutoff_minutes_before: 15
+  # 止められない日。例: ["2027-03-31"]
+  skip_dates: []
+# 版をそろえて一緒に切り替えるコンポーネントのまとまり。1 度に止める数では、1 つと数える（ADR-0069）
+# 例: switch_together: [[legacy-app, legacy-worker]]
+switch_together: []
+notice:
+  # ふだんから出しておく案内と、締め切りのあとに変える文面。脆弱性の番号や部品の名前は書かない
+  standing: "毎日 {start} から {end} は、メンテナンスのため停止することがあります。"
+  confirmed: "本日 {start} から {end} まで、メンテナンスのため停止します。入力中の内容は、開始までに保存してください。"
+  not_today: "本日のメンテナンスはありません。"
+verify:
+  baseline: recorded_before_stop
+  vulnerability_rule: no_new_severe_than_running
+  watch_after_resume_minutes: 5
+  on_failure: stop_new_then_resume_old_and_notify
+  # 失敗が続いたら、原因の更新を除いた候補ができるまで止めない。同じ更新を含む候補は、作り直しても数え続ける
+  max_consecutive_failures: 2
+  # 緊急とみなす条件がそろう脆弱性が残るコアでは、停止を始める前に L1 と承認済みの L3 を適用し、修正版の適用が終わるまで外さない（ADR-0069）
+  # 値は、開始の何分前に適用するか。そのあとに条件がそろったら、その時点で適用する。間に合わなくても、停止は予定どおり始める
+  apply_l1_minutes_before_when_emergency_remains: 20
+emergency:
+  applies_to: core
+  # 新旧の版を同時に動かせないコアを、決めた時間の外で止めるときは、人が承認する。下の preapproved を満たすときだけ、前もっての承認で代える
+  # 混在できるコアで、カナリアで外れた修正版を適用するときは、canary-defaults.yaml の approvals に従う
+  human_approval_required: true
+  notice_minutes_before: 15
+  no_response_after_minutes: 30
+  on_no_response: apply_L1_keep_paging_and_wait_for_next_schedule
+  # 臨時の時間を承認するときに、resume_old_version か stay_stopped を決めておく
+  on_verify_failure: decided_at_approval
+  # 前もっての承認で、その場の判断を待たずに始める場合（ADR-0069）
+  preapproved:
+    # 実際の悪用が確認されたときに限る。攻撃コードの公開と、人の入力だけでは始めない
+    only_when: [cisa-kev, cisa-ssvc-exploitation-active]
+    requires_tested_candidate: true
+    requires_baseline_before_stop: true
+    # 緊急とみなす条件がそろってから、この時間で候補ができなければ、人を呼ぶ（提案）
+    page_if_no_candidate_minutes: 15
+    # 1 度に止めるコアの数は、canary-defaults.yaml の max_concurrent_stops に従う。カナリアで外れたコアと合わせて数える
+    # 旧版には悪用された脆弱性が残っているので、自動では再開しない。残りのコアも止めない
+    on_verify_failure: stay_stopped_and_page
+    # コンポーネントごとに、業務の責任者の承認を書く。書いていないコアと、期限が切れたコアでは、上の手順に従う
+    # 翌営業日まで止まり続けることがある点にも、同意を取る。例:
+    #   approvals:
+    #     legacy-app:
+    #       approved_by: "<ROLE>"
+    #       approved_on: "<YYYY-MM-DD>"
+    #       valid_days: 365
+    #       max_minutes: 30
+    approvals: {}

@@ -1,0 +1,12 @@
+{
+  "genres": {
+    "tech": {
+      "sources": [
+        "qiita",
+        "mslearn"
+      ],
+      "confirmed": "2026-12-29",
+      "by": "既定を利用者が確かめた"
+    }
+  }
+}

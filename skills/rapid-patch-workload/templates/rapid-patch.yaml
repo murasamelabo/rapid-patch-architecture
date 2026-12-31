@@ -1,0 +1,62 @@
+# 即時パッチ適用ワークロードの設計・構築ひな形（rapid-patch.yaml）
+# クラウド固有の値は含めない。必要に応じて各特性フラグを有効化する。
+version: 1
+
+workload:
+  name: sample-workload
+  cloud: unspecified # azure | aws | gcp | multi | unspecified
+  profile: standard  # minimal | standard | hardened
+
+# 採用する構成の特性フラグ（該当しない機能は false のままにする）
+features:
+  has_ui: false
+  has_browser_signin: false
+  uses_static_storage: false
+  uses_static_export: false
+  uses_async_writes: false
+  uses_read_models: false
+  parses_user_files: false
+  uses_l3_degradation: false
+  uses_private_registry: false
+
+# 既定パスと異なる構成の場合だけ上書きする（省略時は自動探索）
+# paths:
+#   dockerfiles:
+#     - Dockerfile
+#   workflows:
+#     - .github/workflows/security-lane.yml
+#   degradation_policy: policy/degradation.yaml
+#   triage_policy: policy/triage.yaml
+#   update_schedule: policy/update-schedule.yaml
+#   canary_policy: policy/canary-defaults.yaml
+#   maintenance: policy/maintenance.yaml
+#   permissions_matrix: policy/permissions.yaml
+#   bicep_dir: templates/azure
+#   frontend_dirs:
+#     - frontend
+
+# 台帳タグ（I-07）に合わせるため、各識別子は英小文字・数字・ハイフン・アンダースコア（63 文字以内）を使う。
+components:
+  - name: core-api
+    tier: core
+    exposure: public
+    owner: core-team
+    data_class: confidential
+    role: api
+    runtime_family: node-22-distroless
+    # 新旧の版を同時に動かせないコアには false と書き、waivers に B-4 を記録する
+    # versions_can_overlap: false
+  - name: aux-api
+    tier: aux
+    exposure: public
+    owner: aux-team
+    data_class: public
+    role: api
+    runtime_family: node-22-distroless
+
+# 推奨項目を見送る場合は、理由・失う効果・代替策を必ず記録する。
+waivers: []
+#  - id: component-split
+#    reason: 単一機能の業務 API で分割すると整合性コストが大きい
+#    lost_effect: 機能単位の自動停止（L2）が使えない
+#    alternative: L1（WAF 強化）と迅速な全体パッチ適用、手動停止で補う

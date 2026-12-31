@@ -1,0 +1,14 @@
+name: 改善の提案
+description: 構成、運用、説明をよくする案をお寄せください
+labels: [improvement]
+body:
+  - type: input
+    id: place
+    attributes: { label: 対象, description: ページの名前、推奨事項や ADR の番号など, placeholder: "例: デプロイ基盤、B-6" }
+  - type: textarea
+    id: problem
+    attributes: { label: 困ること, description: どのような環境や運用で、何が成り立たないかをお書きください。実環境の ID やドメインは書かないでください }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: 提案, description: 案がなければ、空のままでかまいません }

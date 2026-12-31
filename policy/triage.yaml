@@ -1,0 +1,83 @@
+# 緊急とみなす条件を、機械で決めるための共通の値
+# 判断と根拠: docs/adr/0015-emergency-mode.md、docs/adr/0035-matching-sources-and-triggers.md、docs/adr/0065-exploit-code-counts-as-exploited.md、docs/adr/0067-separate-feed-import-and-check-for-compromise.md
+# 使い方の説明: docs/ledger.md
+# 変えるときは、理由を書いてレビューを受ける
+version: 1
+
+# 情報を取り込む間隔
+poll_interval_minutes: 5
+
+exploited:
+  # 「悪用が確認された」とみなす公的な情報源。一覧に載ったか、評価が「悪用中」（active）のもの
+  trigger: [cisa-kev, cisa-ssvc-exploitation-active]
+  # 攻撃コード（exploit や PoC）の公開も、悪用の確認に含める（推奨）。含めない場合は include を false にし、reason を書く
+  exploit_code:
+    include: true
+    # 評価が「攻撃コードあり」（poc）のもの。公的機関の評価だけを自動の引き金にし、SNS は使わない（I-10）
+    trigger: [cisa-ssvc-exploitation-poc]
+    # 人が公開を確かめて入力したら、評価と同じに扱う
+    accept_human_input: true
+  # 人への通知だけに使う情報源
+  notify_only: [vulncheck-kev, cve-reference-tag-exploit, exploit-archives]
+
+severity:
+  # CVSS の点数。複数あれば最も高いものを使う
+  cvss_min: 7.0
+  on_missing: treat_as_met
+
+reachable:
+  # 利用者の入力を扱うコンポーネントで、外から届くとみなす攻撃元区分
+  attack_vectors: [network]
+  # 利用者が作ったファイルを解析するコンポーネントでは、これも届くとみなす
+  attack_vectors_for_file_parsing: [local]
+  on_missing: treat_as_met
+
+affected:
+  # 影響する版の範囲が分からないときは、自動では動かさない
+  on_unknown_range: notify
+
+# 条件がそろったまま再開するときの除外ルール: docs/adr/0036-exclusion-with-reopen.md
+exclusion:
+  max_days: 30
+  notify_before_days: 3
+  # 作る人とは別の人が承認する。担当者が 1 人の組織は preapproved_policy とし、前もって合意した方針で代える（ADR-0068）
+  approval: second_person
+
+# 修正版の中身の比較で止まったものを、適用してよいとする承認（ADR-0066）。部品と版の組で書く
+# 申請した人とは別の人が承認し、保護ブランチに取り込む。例:
+#   approvals:
+#     - package: "<PACKAGE>"
+#       version: "<VERSION>"
+#       reason: "<REASON>"
+#       requested_by: "<ROLE_OR_ID>"
+#       approved_by: "<ANOTHER_ROLE_OR_ID>"
+#       approved_on: "<YYYY-MM-DD>"
+fix_contents:
+  approvals: []
+
+# 試験用の情報源。ここに書いた試験用の部品だけに効かせる（ADR-0067）
+test_source:
+  packages: ["<TEST_PACKAGE>"]
+
+# 緊急とみなす条件がそろって停止したものを、再開する前に調べる: docs/stop-and-resume.md の「侵害の兆候の確認」
+compromise_check:
+  before_auto_resume: true
+  # 記録をコンテナの外に残す日数（提案）
+  retention_days: 90
+  on_signs: stay_stopped_and_page
+  on_unreadable: stay_stopped_and_page
+  # 人が確かめて問題がないと分かった記録は、理由と確かめた人を残し、兆候に数えない
+  reviewed_records: exclude_with_reason
+
+# ここから下は提案。検証で見直す
+stop_confirm_timeout_minutes: 2
+anomaly:
+  kev_added_per_import: 50
+  removed_ratio: 0.1
+  source_unreachable_minutes: 30
+  kev_no_update_days: 14
+  # 公的機関の評価。増えた数は「攻撃コードあり」と「悪用中」の合計
+  assessment_added_per_import: 200
+  assessment_no_update_days: 7
+  advisory_no_update_days: 2
+  matching_stalled_minutes: 15

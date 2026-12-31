@@ -1,0 +1,8 @@
+name: コメント、アイデア、質問
+description: まとまっていない感想や思いつき、ご質問も歓迎します
+labels: [idea]
+body:
+  - type: textarea
+    id: comment
+    attributes: { label: 内容, description: 自由にお書きください。実環境の ID やドメインは書かないでください }
+    validations: { required: true }

@@ -1,0 +1,234 @@
+# ヒアリングの項目。kit.py questions が、まだ答えのないものを順に出す
+# required: 聞かずに進めない。分からなければ unknown と答えてもらう
+# default と safe: 答えがないときと、分からないときに使う値。使ったことは、構成案の「確かめていないこと」に必ず書く
+# decides: 必須ではないが、構成と適用の方法を左右する。必ず一度は聞く
+# label: 構成案に書くときの短い名前
+version: 1
+questions:
+  - id: system.name
+    label: "システムの名前"
+    ask: "システムの名前は何か（英小文字、数字、ハイフン）"
+    why: "台帳のタグと、作るものの名前に使う"
+    type: name
+    required: true
+  - id: system.purpose
+    label: "目的"
+    ask: "だれが、何のために使うシステムか。これが止まると困る主な目的は何か"
+    why: "止められないもの（コア）と、止めても主目的を果たせるもの（補助）を分ける土台になる"
+    type: text
+    required: true
+  - id: system.cloud
+    label: "使うクラウド"
+    ask: "使うクラウドはどれか"
+    why: "製品の選び方と、出力する IaC が決まる"
+    type: choice
+    options: [azure, aws, gcp, undecided]
+    required: true
+  - id: system.iac
+    decides: true
+    label: "IaC の種類"
+    ask: "IaC は何で書くか"
+    why: "出力の形式が決まる。クラウドごとの標準（Azure は Bicep、AWS は CloudFormation か CDK）か、Terraform から選ぶ。使い慣れたものがあれば、それでよい"
+    type: choice
+    options: [bicep, terraform, cloudformation, cdk, undecided]
+    default: undecided
+  - id: components
+    label: "部分の分け方"
+    ask: "どのような部分に分かれているか。画面、受付、裏側の処理、定期実行などを挙げてほしい。いま 1 つのアプリでも、止まってよい機能が混ざっていれば、分けた形で書き、already_split を false にする。分けないなら 1 つでよい"
+    why: "修正版を適用し、止める単位になる。部分ごとに、下の component_questions の項目を聞く"
+    type: components
+    required: true
+  - id: system.runs_in_containers
+    decides: true
+    label: "コンテナで動かせるか"
+    ask: "いまコンテナで動いているか、動かせるか。yes、no、unknown"
+    why: "置き換えの速さの土台になる。動かせない部分は、このアーキテクチャの外になる"
+    type: choice
+    options: ["yes", "no", unknown]
+    default: unknown
+  - id: usage.internet_facing
+    label: "インターネットから使うか"
+    safe: true
+    ask: "インターネットから使うか、社内だけか"
+    why: "攻撃の届きやすさと、WAF の置き方が変わる"
+    type: bool
+    default: true
+  - id: usage.quiet_hour
+    decides: true
+    label: "利用の少ない時刻"
+    ask: "利用の少ない時刻はいつか。03:00 のように書く。なければ none と答える"
+    why: "止めて適用する場合の、メンテナンス時間の候補になる"
+    type: text
+    default: unknown
+  - id: usage.busy_times
+    label: "止めたくない時間帯"
+    ask: "混み合う時間帯や、止めたくない日はいつか。例: 発売日の 9:30〜11:00。なければ none と答える"
+    why: "補助も含めて、ふだんの更新で止めない時間を決める"
+    type: text
+    default: unknown
+  - id: usage.has_ui
+    label: "画面があるか"
+    safe: true
+    ask: "ブラウザーで見る画面があるか"
+    why: "画面側のコードの守り方と、掲示の置き場所が変わる"
+    type: bool
+    required: true
+  - id: usage.ui_rendering
+    decides: true
+    label: "画面の作り方"
+    ask: "画面は、静的なファイルとして配るか（static）、サーバーがリクエストごとに作るか（server）"
+    why: "静的なら、アプリを止めても画面と掲示を出せる。サーバーが作るなら、案内をエッジに置く"
+    type: choice
+    options: [static, server, unknown]
+    default: unknown
+  - id: usage.has_signin
+    label: "サインインがあるか"
+    safe: true
+    ask: "ブラウザーからサインインするか"
+    why: "認証トークンの受け渡しを、専用の部品に分ける"
+    type: bool
+    required: true
+  - id: usage.signin_by
+    label: "サインインの仕組み"
+    ask: "サインインは、外部の認証サービスに任せているか（external）、アプリの中で行うか（app）"
+    why: "外部に任せているなら、トークンの受け渡しを専用の部品に分ける。アプリの中なら、いまの作りを残して守る"
+    type: choice
+    options: [external, app, unknown]
+    default: unknown
+  - id: usage.parses_user_files
+    label: "利用者のファイルを開くか"
+    safe: true
+    ask: "利用者が作ったファイル（画像、文書、圧縮ファイルなど）を開いて処理するか"
+    why: "解析の処理は狙われやすい。外部に出られない場所に分ける"
+    type: bool
+    required: true
+  - id: usage.requests_per_second
+    label: "ふだんのリクエスト数"
+    ask: "ふだんの 1 秒あたりのリクエスト数はどれくらいか。分からなければ unknown"
+    why: "少ないと、新旧の版を比べるのに足りない。合成リクエストで補う"
+    type: text
+    default: unknown
+  - id: data.sensitivity
+    label: "データの重要度"
+    safe: confidential
+    ask: "扱うデータの重要度は。public（公開）、internal（社内）、confidential（個人情報など）、regulated（法令や業界の基準の対象）"
+    why: "守りの強さと、構成の重さを決める"
+    type: choice
+    options: [public, internal, confidential, regulated]
+    required: true
+  - id: data.immediate_consistency
+    label: "その場で確定が要る操作の割合"
+    safe: most
+    ask: "書き込んだ結果が、その場で確定していないと困る操作はどれくらいあるか。few（少ない）、most（ほとんど）"
+    why: "多いときは、書き込みをキューに入れる構成を採らず、同期処理のままにする"
+    type: choice
+    options: [few, most]
+    default: few
+  - id: data.managed_services
+    label: "マネージドサービスを使えるか"
+    safe: true
+    ask: "DB やキューに、クラウドのマネージドサービスを使えるか"
+    why: "使えないものは、自社で修正版を適用する対象になる"
+    type: bool
+    default: true
+  - id: tests.automated
+    label: "自動のテストの有無"
+    safe: "no"
+    ask: "主な操作を通して確かめる自動のテストがあるか。yes、partial（一部）、no"
+    why: "影響確認を自動にするための土台になる。足りないあいだは、人が確かめる"
+    type: choice
+    options: ["yes", partial, "no"]
+    required: true
+  - id: org.oncall
+    label: "夜間や休日の当番"
+    safe: none
+    ask: "夜間や休日に呼び出せる当番がいるか。always（24 時間）、business_hours（業務時間だけ）、none"
+    why: "人の判断が要る場面で、応答がないときの動作を決める"
+    type: choice
+    options: [always, business_hours, none]
+    required: true
+  - id: org.notice_watch
+    label: "公式の予告に気づく方法"
+    ask: "使っている部品の公式の告知（公開の予告など）を、いまだれが、どうやって見ているか。見ていなければ none"
+    why: "予告に気づくのが遅れると、前もって備えられない"
+    type: text
+    default: unknown
+  - id: org.change_approval
+    decides: true
+    label: "1 件ごとの承認が要るか"
+    safe: true
+    ask: "本番の変更に、1 件ごとの承認が要るか"
+    why: "要るなら、条件を満たす更新をまとめて承認する形にできるかを、先に相談する必要がある"
+    type: bool
+    default: false
+  - id: org.maintenance_allowed
+    decides: true
+    label: "短い停止を受け入れられるか"
+    ask: "短い停止（1 回 30 分以内）を、前もって知らせれば受け入れられるか"
+    why: "新旧の版を同時に動かせない部分に、修正版を適用する方法が決まる"
+    type: choice
+    options: ["yes", "no", unknown]
+    default: unknown
+  - id: org.core_stop_when_exploited
+    decides: true
+    label: "悪用が確認されたとき、コアを止めてよいか"
+    ask: "悪用が確認された脆弱性（攻撃コードが公開されたものを含む）の修正版を、動かしたままでは適用できなかったとき、コアを 30 分以内で止めて適用することを、前もって承認できるか。適用できなければ、人が応答するまで止まり続けることがある。新旧の版を同時に動かせないコアでは、実際の悪用が確認されたときだけが対象になる"
+    why: "承認があれば、夜間でも人の判断を待たずに適用へ進む。なければ人を呼び、30 分応答がなければ WAF の規則を強めて待つ"
+    type: choice
+    options: ["yes", "no", unknown]
+    default: unknown
+component_questions:
+  - id: name
+    ask: "名前（英小文字、数字、ハイフン）"
+    required: true
+  - id: purpose
+    ask: "何をするか"
+    required: true
+  - id: stop_impact
+    label: "ここだけ止まったときの影響"
+    safe: main_stops
+    ask: "ここだけが止まったとき、システムの主な目的を果たせるか。main_stops（果たせない）、others_work（ほかは使える）"
+    why: "main_stops はコア、others_work は補助になる"
+    options: [main_stops, others_work]
+    required: true
+  - id: exposure
+    label: "インターネットから直接届くか"
+    safe: public
+    ask: "インターネットから直接届くか。public、internal"
+    options: [public, internal]
+    required: true
+  - id: role
+    ask: "種類。api、worker、job、sandbox、auth、relay、projection、static-exporter"
+    options: [api, worker, job, sandbox, auth, relay, projection, static-exporter]
+    default: api
+  - id: language
+    ask: "言語と版（例: node-24、java-25、dotnet-10、php-8.5）"
+    default: unknown
+  - id: already_split
+    label: "すでに分かれているか"
+    ask: "いま、ほかの部分と別々に動かし、別々に更新できるか。これから分けたい部分なら false"
+    why: "これから分けるなら、その作業が、自動の適用を始める前に要る"
+    default: true
+  - id: overlap
+    decides: true
+    ask: "新しい版と古い版を、数分のあいだ同時に動かしても壊れないか。セッションをメモリに持つ、起動時に DB の形を変える、1 つしか動かせない、といった作りなら no。yes、no、unknown"
+    why: "少しずつ切り替えるか、止めて置き換えるかが決まる"
+    options: ["yes", "no", unknown]
+    default: unknown
+  - id: overlap_reasons
+    decides: true
+    ask: "同時に動かせない理由。session（サインインの状態をアプリが持つ）、startup_migration（起動時に DB の形を変える）、singleton（同時に 1 つしか動けない処理がある）、ui_coupling（画面とサーバーを同時に替える必要がある）。同時に動かせるなら []"
+    why: "理由ごとに、取り除き方と、動かす台数が決まる"
+    default: []
+  - id: long_connections
+    ask: "WebSocket のような、つなぎっぱなしの接続が中心か"
+    default: false
+  - id: uses
+    ask: "使うもの。種類:名前:操作 の形で並べる。種類は db、queue、cache、blob、external。操作は read、write、readwrite、send、receive"
+    default: []
+  - id: paths
+    ask: "外から届く場合の URL のパス。例: [\"/events/*\"]。答えがなければ /api/<名前>/* とする"
+    default: []
+  - id: fallback
+    ask: "止まっているあいだ、代わりに何を見せるか"
+    default: "しばらく使えないと知らせる"

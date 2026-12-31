@@ -1,0 +1,61 @@
+# 修正版を、いつ適用するかの基準。脆弱性を直すライブラリの修正版に使う
+# 判断と根拠: docs/adr/0070-update-timing-per-workload.md
+# 使い方の説明: docs/planned-updates.md
+# 変えるときは、理由を書いてレビューを受ける。時間はすべて提案で、検証で見直す
+version: 1
+
+# 修正版として載っていれば取り込む勧告。公開者とは別の人が審査したものに限る
+advisory:
+  accept: [github-reviewed, go-vulndb-reviewed, rustsec]
+  # 人への通知だけに使うもの。番号の登録だけでは取り込まない
+  notify_only: [github-unreviewed, go-vulndb-unreviewed, pypa-advisory-db, cve-record, nvd]
+  # 至急に当たるのに、審査された勧告がこの時間たっても出なければ、人を呼ぶ。緊急では、すぐに呼ぶ
+  page_if_urgent_and_unreviewed_minutes: 60
+
+# すべてのワークロードに共通の決まり（1）：至急は待たない
+urgent:
+  wait_hours: 0
+  # どちらか 1 つに当てはまれば至急とする。どちらも、部品が含まれ、外からの入力が届くことを前提にする
+  any_of:
+    # 悪用か攻撃コードの公開が確かめられた。情報源は triage.yaml の exploited に合わせる
+    exploited: true
+    # 公的機関の評価が「攻撃を自動化できる」かつ「技術的な影響が全面的」
+    automatable_and_total_impact: true
+
+# すべてのワークロードに共通の決まり（2）：公開からこの時間以内に適用を始める。24 より長くできない
+max_wait_hours: 24
+
+# そのあいだの時間は、ワークロードごとに決める。次は例なので、自分のワークロードに合わせて書き直す
+# 複数に当てはまるときは、いちばん短い時間を使う。勧告に書かれていない項目は、当てはまるとみなす
+workload_rules:
+  - name: "利用者の入力を扱い、認証も利用者の操作も要らない攻撃がネットワーク経由で届く"
+    when: { handles_user_input: true, attack_vector: network, privileges_required: none, user_interaction: none }
+    wait_hours: 3
+  - name: "機密のデータを扱い、重大度も高い"
+    when: { data_class: confidential, cvss_min: 7.0 }
+    wait_hours: 6
+  - name: "利用者の入力を扱う"
+    when: { handles_user_input: true }
+    wait_hours: 12
+# どれにも当てはまらないとき
+otherwise_wait_hours: 24
+
+# 人が、適用予定の一覧から変えられること
+manual:
+  # 1 人で延ばせる長さの合計。超えるときは、別の人の承認が要る
+  postpone_by_one_person_max_hours: 72
+  # 延期と見送りの期限
+  max_days: 30
+  # 見送りを 1 人で決めたときに、別の人が確かめる期限。過ぎたら見送りを取り消す
+  confirm_skip_within_hours: 24
+  # 延期か見送りのあとで至急に変わったら、取り消して適用を始める
+  cancel_when_urgent: true
+  # 期限の何日前に知らせるか。期限までに人が延ばさなければ、自動で適用に戻す
+  notify_before_days: 3
+
+# 悪意のある版の一覧。載っている版は取り込まない
+malicious_versions:
+  sources: [openssf-malicious-packages]
+  # 稼働中の版が載ったら、その部品だけを、前に動いていた版に戻す候補を作る。適用は当番が 1 人で決める
+  # 決まりと手順: docs/adr/0071-revert-malicious-version.md
+  prepare_revert: true

@@ -1,0 +1,40 @@
+語	判断	推奨	ジャンル	根拠	決めた人	日付
+イメージ保管庫	replace	コンテナレジストリ	tech	Qiita 5 対 832、Microsoft Learn 0 対 2,031（コンテナレジストリ）	利用者	2026-12-29
+エッジの制御	keep		tech	L1 と L3 を切り替える役割の名前。エッジの制御は Qiita 13、Microsoft Learn 8。WAFの制御は 24 と 2、エッジ制御は 19 と 1。どれも少なく決まらない。配信制御、停止・再開の制御とそろう形（2026-12-30）	利用者	2026-12-30
+コンテナ実行環境	keep		tech	実行基盤をレイヤーの名前に使うため、コンテナを動かすサービスはこう呼ぶ。Qiita 384、Microsoft Learn 0。コンテナ実行基盤は 78 と 0（2026-12-30）	コーパス	2026-12-30
+ページの骨組み	keep		tech	Qiita 51、Microsoft Learn 0。アプリケーションシェルは 36 と 13。初出で併記する（2026-12-29）	利用者	2026-12-29
+メンテナンス時間	ask		tech	前もって合意し、停止して適用する時間帯。利用者の発言の語に合わせた。Qiita 285、Microsoft Learn 92。候補: メンテナンス ウィンドウ 409 と 595、メンテナンス期間 107 と 1,432（2026-12-31）	書き手	2026-12-31
+リスク受容	keep		tech	Qiita 94 対 84、Microsoft Learn 6 対 6（リスクの受容、2026-12-29）	利用者	2026-12-30
+仕事	replace	メッセージ	tech	キューに入る 1 件。Service Bus、SQS、Pub/Sub の呼び方に合わせる（2026-12-29）	利用者	2026-12-29
+入れ替える	replace	置き換える	tech	版の交代は「置き換える」かデプロイ。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+入口	replace	エッジ	tech	初出は「エッジ（入口）」と併記する。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+利用者の道	replace	本番用の経路	tech	本番トラフィックは Qiita 224、Microsoft Learn 46（2026-12-29）	利用者	2026-12-29
+厳格構成	replace	強化構成	tech	Qiita 0 対 7、Microsoft Learn 0 対 228（強化構成、2026-12-29）	利用者	2026-12-30
+定時更新	replace	定期更新	tech	Qiita 4 対 541、Microsoft Learn 2 対 55（2026-12-29）	利用者	2026-12-29
+当てる	replace	適用する	tech	Microsoft Learn は「パッチを適用する」（AKS の脆弱性管理、Container Registry の継続的なパッチ適用）。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+必須度	replace	要件レベル	tech	Qiita 43 対 49、Microsoft Learn 5 対 37（要件レベル、2026-12-29）。表の列名も要件レベルにそろえる	利用者	2026-12-30
+控えの表示	replace	代替表示	tech	Qiita 1 対 61、Microsoft Learn 0 対 7。フォールバック表示は 34 と 1（2026-12-29）	利用者	2026-12-29
+最小構成	keep		tech	Qiita 6,426、Microsoft Learn 375（2026-12-29）	利用者	2026-12-30
+条件付き必須	keep		tech	Qiita 37 対 1、Microsoft Learn 4 対 0（条件付必須、2026-12-29）	利用者	2026-12-30
+核	replace	コア コンポーネント	tech	表と図では「コア」と短く書く。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+標準構成	keep		tech	Qiita 402、Microsoft Learn 180（2026-12-29）	利用者	2026-12-30
+止血	replace	軽減策	tech	Microsoft Learn のセキュリティ文書は「軽減策」。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+正本の DB	replace	書き込み用の DB	tech	読み取りモデルと対にする。初出は「書き込み用の DB（正本）」。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+治療	replace	修正	tech	軽減策と対にする。Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）	利用者	2026-12-29
+注文の処理	replace	注文のワーカー	tech	ワーカーは Qiita 3,996、Microsoft Learn 5,749（2026-12-29）。キューから取り出して動くプログラムに限る	利用者	2026-12-29
+確認の道	replace	テスト用の経路	tech	テストトラフィックは Qiita 33、Microsoft Learn 41。Amazon ECS の日本語版の呼び分け（2026-12-29）	利用者	2026-12-29
+管理する秘密	replace	管理対象のシークレット		業務上の秘密とも読める。ほかの箇所の「シークレット」にそろえる	利用者	2026-12-31
+管理基盤	keep		tech	2 層目の名前。Qiita 433、Microsoft Learn 9。補助基盤は 1 と 0 で、補助コンポーネントとも紛れる（2026-12-30）	利用者	2026-12-30
+統合セキュリティ製品	replace	CNAPP や CSPM	tech	利用者が併記を指定。CNAPP は Qiita 150・Microsoft Learn 42、CSPM は 341・589（2026-12-29）	利用者	2026-12-29
+縮退	keep		tech	Microsoft Learn の参照アーキテクチャの語に合わせる（2026-12-29、利用者が選択）。縮退段階 L0〜L4 の名前として残す	利用者	2026-12-29
+臨時更新	replace	緊急パッチ	tech	Qiita 8 対 129、Microsoft Learn 1 対 14（2026-12-29）	利用者	2026-12-29
+読み取り分離	replace	読み取りモデルの分離	tech	Qiita 8、Microsoft Learn 5（2026-12-29）。既存の採用語「読み取りモデル」に合わせ、表ラベルは「読み取りモデル分離時は必須」とする	利用者	2026-12-30
+読み取り用の写し	replace	読み取りモデル	tech	Qiita 0 対 33、Microsoft Learn 0 対 47。リードレプリカは件数が多いが、同じ構造の複製を指すので採らない（2026-12-29）	利用者	2026-12-29
+適用プロファイル	replace	プロファイル	tech	Qiita 7 対 14,882、Microsoft Learn 0 対 34,654（プロファイル、2026-12-29）	利用者	2026-12-30
+適用必須度	replace	要件レベル	tech	Qiita 0 対 49、Microsoft Learn 0 対 37（要件レベル、2026-12-29）	利用者	2026-12-30
+部分縮退	replace	縮退運転	tech	Qiita 0 対 97、Microsoft Learn 0 対 3（縮退運転、2026-12-29）	利用者	2026-12-30
+配信基盤	replace	デプロイ基盤	tech	3 層目の名前。配信基盤は Qiita 201、Microsoft Learn 0 だが、動画やメールの配信を指す用例が目立ち、イベント配信とも紛れる。デプロイ基盤は 53 と 1（2026-12-30）	利用者	2026-12-30
+閉じて直す	replace	止めて直す	tech	閉じる／開けるを停止／再開にそろえる（2026-12-29）。通信を閉じる意味では残す	利用者	2026-12-29
+閉じる役	replace	停止・再開の制御	tech	文書にある配信制御と呼び方をそろえる（2026-12-29）	利用者	2026-12-29
+開け閉め	replace	停止と再開	tech	サーキットブレーカーの open＝遮断、closed＝正常と向きが逆（Azure アーキテクチャ センター）。停止と再開は Qiita 379、Microsoft Learn 394（2026-12-29）	利用者	2026-12-29
+隔離処理	replace	サンドボックス	tech	Qiita 8 対 5,696、Microsoft Learn 1 対 4,057（2026-12-29）。外への通信と DB の権限を与えずに動かすことを指す	利用者	2026-12-29

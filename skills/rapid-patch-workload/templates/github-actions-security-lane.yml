@@ -1,0 +1,180 @@
+# セキュリティレーンの骨格（ADR-0051、ADR-0066: build / sign / prod-deploy の分離）
+# 注意: 外部 Action の全 0 の SHA はプレースホルダーである。
+# 導入時は必ず実際の 40 桁コミット SHA へ差し替える（タグ指定は禁止）。
+# 機能レーンの I-03（適用済みパッチの巻き戻し防止）は、別途リリース候補 HEAD に対して検査する。
+name: security-lane
+
+on:
+  workflow_dispatch:
+    inputs:
+      running_commit:
+        description: "本番で稼働中のコミット SHA（I-01）"
+        required: true
+        type: string
+      component:
+        description: "対象コンポーネント名"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "security-lane-${{ inputs.component }}"
+  cancel-in-progress: false
+
+jobs:
+  # 部品のコードを動かさずに、中身の比較と依存の取得だけを行う。クラウドの権限は持たせない（ADR-0066）
+  fetch:
+    runs-on: ubuntu-latest
+    outputs:
+      patch_commit: ${{ steps.patch.outputs.commit }}
+      held_fixes: ${{ steps.compare.outputs.held }}
+    steps:
+      - name: Checkout running commit
+        uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          ref: ${{ inputs.running_commit }}
+          fetch-depth: 0
+
+      # 承認は、稼働中のコミットではなく、保護ブランチの最新の policy/triage.yaml（fix_contents）を読む
+      - name: Compare fix contents with the running version (ADR-0066)
+        id: compare
+        run: |
+          echo "Hold a fix that adds a dependency or an install-time script unless approved on the protected branch"
+          echo "held=" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare patch commit and verify allowed diff (I-01, I-02)
+        id: patch
+        env:
+          RUNNING_COMMIT: ${{ inputs.running_commit }}
+        run: |
+          echo "Commit only the remaining fixes on top of RUNNING_COMMIT, and check the allowed diff"
+          echo "Verify base image uses @sha256: digest"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Upload the patch commit as a git bundle artifact for assemble and prod-deploy"
+
+      - name: Fetch dependencies without running install-time scripts
+        run: |
+          echo "Download locked dependencies with scripts disabled and hand them to the assemble job"
+
+  # 取得済みの依存だけで組み立て、検査し、テストする。部品のコードが動くので、OIDC も環境も与えない
+  # 実行中は外部との通信を止める。止め方は、使うランナーごとに確かめる
+  assemble:
+    needs: fetch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Receive the patch commit and dependencies from the fetch job
+        env:
+          PATCH_COMMIT: ${{ needs.fetch.outputs.patch_commit }}
+        run: |
+          test -n "$PATCH_COMMIT"
+          echo "Download the git bundle and dependencies, then check out PATCH_COMMIT"
+
+      - name: Build and test without network access, then hand over the image archive and SBOM
+        run: |
+          echo "Build the image archive, scan it, run tests, and upload the archive as an artifact"
+
+  # 組み立てたものを登録するだけで、部品のコードは動かさない
+  build:
+    needs: [fetch, assemble]
+    runs-on: ubuntu-latest
+    environment: build
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_digest: ${{ steps.publish.outputs.digest }}
+      patch_commit: ${{ needs.fetch.outputs.patch_commit }}
+    steps:
+      - name: Publish image and SBOM without signing
+        id: publish
+        run: |
+          echo "Authenticate via OIDC and push the image archive and SBOM"
+          echo "digest=<REPO>@sha256:<DIGEST>" >> "$GITHUB_OUTPUT"
+
+  # 中身の比較で止まった修正版を台帳に記録する。照合は、記録のある修正版を取り込めるものとして扱わない
+  record-held-fixes:
+    needs: fetch
+    runs-on: ubuntu-latest
+    environment: build
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Record held fixes in the ledger, and clear the ones that passed
+        env:
+          HELD_FIXES: ${{ needs.fetch.outputs.held_fixes }}
+        run: |
+          echo "Write HELD_FIXES to the ledger via OIDC and page a person if an emergency fix is held"
+
+  # リポジトリのコードも、取得した部品も動かさない。actions/checkout も使わない（ADR-0066）
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: sign
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Confirm the image digest comes from this run, then sign image, SBOM, and provenance
+        env:
+          IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
+        run: |
+          test -n "$IMAGE_DIGEST"
+          echo "Check the run record, then sign the digest with a short-lived credential"
+          echo "Include the starting commit and the workflow definition in the provenance"
+
+  prod-deploy:
+    needs: [build, sign]
+    runs-on: ubuntu-latest
+    environment: prod-deploy
+    permissions:
+      # パッチのコミットを、保護された参照に保存するために要る
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout repository metadata
+        uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          fetch-depth: 0
+
+      - name: Verify image signature, SBOM, provenance, and digest (I-06, ADR-0049, ADR-0051)
+        env:
+          IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
+        run: |
+          test -n "$IMAGE_DIGEST"
+          case "$IMAGE_DIGEST" in
+            *@sha256:*) ;;
+            *) echo "image_digest must contain @sha256:"; exit 1 ;;
+          esac
+          echo "Verify image signature, SBOM, and build provenance before deploy"
+          echo "Reject unless the signer, starting commit, and workflow definition match the expected values"
+
+      - name: Verify revision label, allowed diff, and commit ancestry (I-01, I-02)
+        env:
+          RUNNING_COMMIT: ${{ inputs.running_commit }}
+          PATCH_COMMIT: ${{ needs.build.outputs.patch_commit }}
+        run: |
+          test -n "$RUNNING_COMMIT"
+          test -n "$PATCH_COMMIT"
+          # fetch ジョブが成果物として渡した git bundle から、パッチのコミットを先に取り込んでおく
+          git merge-base --is-ancestor "$RUNNING_COMMIT" "$PATCH_COMMIT"
+          git diff --name-only "$RUNNING_COMMIT" "$PATCH_COMMIT" >/dev/null
+          echo "Verify org.opencontainers.image.revision matches PATCH_COMMIT and diff contains allowed files only"
+
+      - name: Save patch commit to protected ref (ADR-0051)
+        env:
+          PATCH_COMMIT: ${{ needs.build.outputs.patch_commit }}
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          test -n "$PATCH_COMMIT"
+          test -n "$COMPONENT"
+          echo "Save verified PATCH_COMMIT to protected patch record ref"
+
+      - name: Hand off verified digest to delivery orchestrator
+        env:
+          IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
+        run: |
+          test -n "$IMAGE_DIGEST"
+          echo "Trigger delivery orchestrator via OIDC with verified IMAGE_DIGEST"

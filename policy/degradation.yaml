@@ -1,0 +1,210 @@
+# 縮退段階（L0〜L4）とコンポーネント区分・当番エスカレーションの定義
+# 判断と根拠: docs/adr/0014-degradation-levels.md、docs/adr/0053-oncall-escalation-and-fallback-governance.md、docs/adr/0054-degradation-policy-and-l1-l3-triggers.md、docs/adr/0059-edge-controller-for-l1-l3.md
+# 使い方の説明: docs/degradation.md（全体は docs/layers/operations.md）
+# 値はすべて提案（検証と訓練で調整する）。個人名・メールアドレス・クラウド製品名は書かない。
+version: 1
+
+# EC サイトの注文ページを例にした業務・内部 13 コンポーネントの定義例（適用先ワークロードに合わせて差し替える）
+# 制御 7 役割（stop-resume-controller / edge-controller / feed-importer / matcher / compromise-checker / canary-orchestrator / canary-watchdog）は基盤側で別管理とする。
+# projection-worker はコンポーネント別（history / recommend / review）に別実行 ID で稼働させ、共通方針を適用する。
+components:
+  auth-handler:
+    tier: core
+    exposure: public
+    reason: "サインインとトークン発行・更新を担い、停止すると新規サインインが止まるため"
+    auto_stop: false
+    timeout_seconds: 2
+    fallback: "sign_in_unavailable_banner"
+    owner: "platform-team"
+  order-api:
+    tier: core
+    exposure: public
+    reason: "停止すると注文ページ本来の目的（注文受付）を果たせないため"
+    auto_stop: false
+    timeout_seconds: 2
+    fallback: "ただいま注文を受け付けていません"
+    owner: "order-team"
+  order-worker:
+    tier: core
+    exposure: internal
+    reason: "注文の確定処理を担うため"
+    auto_stop: false
+    timeout_seconds: 30
+    fallback: "queue_backlog_notice"
+    owner: "order-team"
+  order-outbox-relay:
+    tier: core
+    exposure: internal
+    reason: "注文書き込み DB の更新イベントをイベント配信へ渡すため"
+    auto_stop: false
+    timeout_seconds: 30
+    fallback: "read_model_delay_notice"
+    owner: "order-team"
+  history-api:
+    tier: aux
+    exposure: public
+    reason: "停止しても新規注文の受付は継続できるため"
+    auto_stop: true
+    timeout_seconds: 2
+    fallback: "しばらくしてからご覧ください"
+    owner: "history-team"
+  recommend-api:
+    tier: aux
+    exposure: public
+    reason: "静的な人気商品の一覧で代替でき、停止しても注文できるため"
+    auto_stop: true
+    timeout_seconds: 2
+    fallback: "static_popular_items"
+    owner: "recommend-team"
+  review-api:
+    tier: aux
+    exposure: public
+    reason: "最後に書き出した静的レビューへ代替でき、停止しても注文できるため"
+    auto_stop: true
+    timeout_seconds: 2
+    fallback: "static_latest_reviews_without_post_form"
+    owner: "review-team"
+  review-worker:
+    tier: aux
+    exposure: internal
+    reason: "投稿反映のみ遅延させれば既存表示と注文は継続できるため"
+    auto_stop: true
+    timeout_seconds: 30
+    fallback: "hide_post_form_keep_static_reviews"
+    owner: "review-team"
+  review-sandbox:
+    tier: aux
+    exposure: internal
+    reason: "危険な入力の解析を隔離し、停止しても画像以外の利用は継続できるため"
+    auto_stop: true
+    timeout_seconds: 30
+    fallback: "disable_image_upload_only"
+    owner: "review-team"
+  review-outbox-relay:
+    tier: aux
+    exposure: internal
+    reason: "停止しても既存レビュー表示と注文受付は継続できるため"
+    auto_stop: true
+    timeout_seconds: 30
+    fallback: "read_model_delay_notice"
+    owner: "review-team"
+  projection-worker:
+    tier: aux
+    exposure: internal
+    reason: "コンポーネント別の投影遅延にとどまり、既存表示と注文受付は継続できるため"
+    auto_stop: true
+    timeout_seconds: 30
+    fallback: "keep_last_projected_view"
+    owner: "platform-team"
+  rebuild-job:
+    tier: aux
+    exposure: internal
+    reason: "オンデマンド実行のみであり、停止しても本番へ影響しないため"
+    auto_stop: true
+    timeout_seconds: 300
+    fallback: "abort_unswitched_rebuild"
+    owner: "platform-team"
+  static-exporter:
+    tier: aux
+    exposure: internal
+    reason: "直前の静的ファイルを保持すれば配信を継続できるため"
+    auto_stop: true
+    timeout_seconds: 60
+    fallback: "keep_previous_static_files"
+    owner: "platform-team"
+
+# 縮退段階ごとの発動条件と制約
+levels:
+  L0:
+    description: "通常運用"
+  L1:
+    description: "WAF 規則の強化（レート制限・厳格プロファイル）"
+    auto_trigger: true
+    # SNS 単独での発動を禁止する（I-10）
+    allow_sns_only: false
+    # 未修正のコア脆弱性では、まず人を呼ぶ。30 分応答がないときに oncall_timeout_core_fallback で発動する（ADR-0059）
+    triggers:
+      - "edge_verified_attack_block_spike"
+      # 対象は 6 場面: 修正版のないコアの脆弱性、すべての補助の停止、コアの緊急パッチの 2 回連続の失敗（メンテナンスに入る前もっての承認がないとき）、
+      # 新旧の版を同時に動かせないコアの、修正版のある緊急の脆弱性（メンテナンスに入る前もっての承認がないか、始める条件を満たさないとき。ADR-0062、ADR-0069）、
+      # 前もっての承認で 1 つずつ止める途中で、残りのコアを止めないとき（ADR-0069）、
+      # 予約した修正版が公開されたのに適用できないとき（ADR-0063）
+      - "oncall_timeout_core_fallback"
+      # 緊急とみなす条件がそろう脆弱性が残るコアで、前もって合意したメンテナンス時間の停止を始めるとき（ADR-0069）と、
+      # 予約で承認した時刻になったとき（ADR-0063）
+      - "approved_stop_or_reservation_schedule"
+    # 切り替えを実行する役割。用意した設定への切り替えと復帰だけを行う（ADR-0059）
+    executor: "edge-controller"
+    profiles:
+      rate_limit_window_seconds: 60
+      managed_rules_mode: "strict"
+    # L1/L0 切り替え後、自動解除や再発動の判定を開始する前の反映猶予（最長 20 分反映の製品を前提）
+    propagation_grace_minutes: 20
+    # 誤遮断時の自動解除ガードレール（提案。訓練で調整する）
+    # 攻撃遮断で上がる全体の HTTP 403/429 比率単独では自動解除せずアラートに留める
+    auto_rollback:
+      synthetic_must_not_bypass_waf: true
+      synthetic_failure_rate_increase_points: 5.0
+      authenticated_good_traffic_403_429_increase_points: 5.0
+      overall_403_429_spike_action: "alert_only"
+      sustain_minutes: 3
+      cooldown_minutes: 15
+      max_auto_rollbacks_per_hour: 2
+      on_limit_exceeded: "keep_current_and_page_oncall"
+      # L1 だけを外す。適用中の L3 は人が解除する（ADR-0059、docs/degradation.md）
+      target_level: "L0"
+      page_oncall: true
+  L2:
+    description: "影響するコンポーネントの停止（補助は自動、コアは人が承認）"
+    aux_auto_stop: true
+    core_auto_stop: false
+  L3:
+    description: "利用者の限定（事前合意表に基づく）"
+    auto_trigger: false
+    # 不在時と、緊急の脆弱性が残るコアの計画停止を始める前に、自動適用を承認する段階の初期値（予約での適用は、予約ごとに承認する。L3-c は CI 単体テストで混入を禁止する）
+    oncall_timeout_preapproved_sublevels: []
+    sublevels:
+      L3-a:
+        description: "新規アカウント登録と非必須の匿名書き込みを制限する"
+        requires_human_approval: true
+      L3-b:
+        description: "既存サインイン済みの利用者に限定する"
+        requires_human_approval: true
+      L3-c:
+        description: "事前登録した許可リストの利用者・送信元に限定する（不在時自動適用は不可）"
+        requires_human_approval: true
+  L4:
+    description: "全面メンテナンス（静的コンテンツを配信している場合はメンテナンス案内などの静的ファイルを配信継続）"
+    # L4 は必ず人の承認が必要（自動発動禁止）
+    auto_trigger: false
+    # 静的コンテンツを配信している場合のみ維持
+    keep_static_shell: true
+
+# 当番エスカレーションと不在時の安全側フォールバック（提案）
+escalation:
+  tiers:
+    - level: 1
+      role: "primary_oncall"
+      ack_timeout_minutes: 15
+    - level: 2
+      role: "secondary_oncall"
+      # 一次呼び出し開始からの累計時間
+      ack_timeout_minutes: 30
+    - level: 3
+      role: "incident_commander"
+      ack_timeout_minutes: null
+  no_response_fallback:
+    after_minutes: 30
+    # 応答がないことを理由に、自動で実行しない操作。前もって承認したコアの停止は canary-defaults.yaml に従う（ADR-0064）
+    auto_l4: false
+    auto_stop_core: false
+    actions:
+      aux_emergency: "keep_stopped_and_continue_patch"
+      # カナリアで 2 回外れたが、止めて適用することを前もって承認していないときの動作。承認があれば canary-defaults.yaml に従う（ADR-0064）
+      core_with_fix: "short_canary_then_keep_old_with_L1_and_page"
+      # 新旧の版を同時に動かせないコア（ADR-0062）
+      # 前もっての承認があれば maintenance.yaml に従う（ADR-0069）
+      core_with_fix_cannot_overlap: "apply_L1_keep_paging_and_wait_for_next_schedule"
+      core_without_fix: "apply_L1_or_preapproved_L3ab_and_continue_high_priority_page"
+      all_aux_stopped: "keep_static_and_core_apply_L1_or_preapproved_L3ab_and_page"
+      core_major_update: "wait_for_business_hours"

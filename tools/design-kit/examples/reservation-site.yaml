@@ -1,0 +1,58 @@
+# ヒアリングの答えの例。会議室の予約サイト
+version: 1
+system:
+  name: room-booking
+  purpose: "社員と取引先が、会議室を予約し、確かめる。予約の受付が止まると困る"
+  cloud: azure
+  runs_in_containers: "yes"
+  iac: bicep
+usage:
+  internet_facing: true
+  quiet_hour: "03:00"
+  has_ui: true
+  ui_rendering: static
+  signin_by: external
+  has_signin: true
+  parses_user_files: true
+  requests_per_second: "2"
+data:
+  sensitivity: confidential
+  immediate_consistency: most
+  managed_services: true
+tests:
+  automated: partial
+org:
+  oncall: business_hours
+  notice_watch: none
+  change_approval: true
+  maintenance_allowed: "yes"
+  core_stop_when_exploited: "yes"
+components:
+  - name: booking-api
+    purpose: "予約の受付と確認"
+    stop_impact: main_stops
+    exposure: public
+    role: api
+    language: java-25
+    overlap: "no"
+    overlap_reasons: [session]
+    uses: ["db:booking:readwrite", "queue:mail:send"]
+    fallback: "予約の受付を止めていると知らせる"
+  - name: floor-map
+    purpose: "会議室の写真と地図を見せる"
+    stop_impact: others_work
+    exposure: public
+    role: api
+    language: node-24
+    overlap: "yes"
+    uses: ["blob:photos:readwrite", "db:booking:read"]
+    fallback: "部屋の一覧だけを見せる"
+  - name: mail-worker
+    purpose: "予約の控えをメールで送る"
+    stop_impact: others_work
+    exposure: internal
+    role: worker
+    language: node-24
+    overlap: "yes"
+    uses: ["queue:mail:receive", "external:mail-service"]
+    fallback: "メールが遅れると知らせる"

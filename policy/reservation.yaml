@@ -1,0 +1,76 @@
+# 予告された修正版の適用を、人が予約するときの書式と例。1 つの予約を 1 つのファイルにする
+# 判断と根拠: docs/adr/0063-reserve-announced-updates.md
+# 使い方の説明: docs/announced-updates.md
+# 値はすべて例であり、時間と回数は提案である
+version: 1
+id: "2026-10-21-php"
+reason: "PHP の重大な脆弱性の修正版が予告された"
+# 提供元の公式の告知。SNS や記事の URL は使わない
+announcement_url: "https://www.php.net/archive/2026.php#2026-10-20-1"
+target:
+  packages: ["php"]
+  # 影響する版が分からないうちは、使っている系列をすべて書く
+  series: ["8.4", "8.5"]
+release:
+  expected_utc: "2026-10-21T14:00:00Z"
+  expected_local: "2026-10-21 23:00 Asia/Tokyo"
+watch:
+  # 登録した時点から調べる。予定より早く出ることがあるため
+  interval_minutes: 5
+  # 公開されたかと、取り込めるかを、別に調べる
+  released_from: ["official_announcement", "official_downloads"]
+  available_from: ["base_image", "self_built_base_image"]
+  until_utc: "2026-10-22T14:00:00Z"
+  warn_before_hours: 4
+  notify_after_failed_checks: 3
+  # 応答がなく、公開も悪用もなく、直前の確認に成功しているときだけ、予約を閉じて凍結を解く
+  on_no_answer: close_only_if_still_safe
+  otherwise: keep_reservation_and_page
+freeze_feature_releases_from_utc: "2026-10-21T10:00:00Z"
+# コンポーネントごとに、公開までの備え方と、適用の方法を決める
+components:
+  # 影響がとても大きいので、公開の前から止めて待つ
+  "<CORE_COMPONENT>":
+    before_release: stop
+    stop:
+      begin_minutes_before_expected: 15
+      until_utc: "2026-10-21T17:00:00Z"
+      # ここまでは、担当者だけで延ばせる
+      extend_until_utc: "2026-10-21T19:00:00Z"
+      movable_hours: 2
+      ask_minutes_before_end: 30
+      # 公開が早まったとき。stop_now、wait_until_expected、canary（混在できる部分だけ）のどれか
+      # stop_now の承認は、movable_hours の範囲によらず、見張りを始めた時点から有効とする
+      if_released_early: stop_now
+      # 公開も悪用もなく、直前の確認に成功しているときだけ、旧版で再開する
+      if_not_released: resume_old_version_and_notify
+      # 再開したあとに公開されたとき。stop_again、canary（混在できる部分だけ）、page_then_L1 のどれか
+      if_released_after_resume: stop_again
+      if_released_but_not_applied: stay_stopped_and_page
+      if_unknown_or_exploited: stay_stopped_and_page
+      if_worse_after_resume: stop_again_and_page
+      page_again_every_minutes: 15
+  # 動かしたまま待ち、取り込めるようになったら短いカナリアで進める
+  "<AUX_COMPONENT>":
+    before_release: keep_running
+    # 公開されたのに適用できず、30 分応答がなければ、WAF の規則を強めて待つ
+    if_released_but_not_applied: page_then_L1
+  # 新旧の版を同時に動かせないが、公開の前からは止めない場合の例
+  # "<OTHER_CORE_COMPONENT>":
+  #   before_release: keep_running
+  #   maintenance: { begin: after_candidate, minutes_after_candidate: 15, max_minutes: 30, on_verify_failure: resume_old_version }
+  # 旧版で再開すると決めた場合は、除外ルールも同時に作り、別の人の承認を得る（ADR-0069）
+  # 止められない場合は、WAF や利用者の限定を強めて待つ。反映に時間がかかるので、早めに始める
+  # "<ANOTHER_COMPONENT>":
+  #   before_release: restrict
+  #   restrict: { profile: ["L1", "L3-a"], begin_minutes_before_expected: 30, until: applied_or_closed_while_still_safe }
+apply:
+  # aux_first か parallel
+  order: aux_first
+  # auto か confirm（直前に担当者が確認する）
+  start: auto
+people:
+  requested_by: "<ROLE>"
+  # コアか全体を止めるときは、登録した人とは別の人にする
+  approved_by: "<ROLE>"
+  on_duty: ["<ROLE>", "<ROLE>"]

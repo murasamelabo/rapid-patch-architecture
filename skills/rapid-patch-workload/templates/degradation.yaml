@@ -1,0 +1,99 @@
+# 縮退段階（L0〜L4）とコンポーネント定義のひな形（ADR-0053・ADR-0054）
+# 値はすべて初期値（提案）である。実際のワークロードのコンポーネントと体制に合わせて差し替える。
+version: 1
+
+components:
+  core-api:
+    tier: core
+    exposure: public
+    reason: "主目的の受付を担い、停止するとサービスが成立しないため"
+    auto_stop: false
+    timeout_seconds: 2
+    fallback: "service_temporarily_unavailable"
+    owner: "core-team"
+  aux-api:
+    tier: aux
+    exposure: public
+    reason: "停止してもコア機能の受付は継続できるため"
+    auto_stop: true
+    timeout_seconds: 2
+    fallback: "cached_or_empty_response"
+    owner: "aux-team"
+
+levels:
+  L0:
+    description: "通常運用"
+  L1:
+    description: "WAF 規則の強化（レート制限・厳格プロファイル）"
+    auto_trigger: true
+    allow_sns_only: false
+    # 未修正のコア脆弱性では、まず人を呼ぶ。30 分応答がないときに oncall_timeout_core_fallback で発動する（ADR-0059）
+    triggers:
+      - "edge_verified_attack_block_spike"
+      - "oncall_timeout_core_fallback"
+      # 緊急とみなす条件がそろう脆弱性が残るコアで、前もって合意したメンテナンス時間の停止を始めるとき（ADR-0069）と、
+      # 予約で承認した時刻になったとき（ADR-0063）
+      - "approved_stop_or_reservation_schedule"
+    # 切り替えを実行する役割。用意した設定への切り替えと復帰だけを行う（ADR-0059）
+    executor: "edge-controller"
+    propagation_grace_minutes: 20
+    auto_rollback:
+      synthetic_must_not_bypass_waf: true
+      synthetic_failure_rate_increase_points: 5.0
+      authenticated_good_traffic_403_429_increase_points: 5.0
+      overall_403_429_spike_action: "alert_only"
+      sustain_minutes: 3
+      cooldown_minutes: 15
+      max_auto_rollbacks_per_hour: 2
+      on_limit_exceeded: "keep_current_and_page_oncall"
+      # L1 だけを外す。適用中の L3 は人が解除する（ADR-0059、docs/degradation.md）
+      target_level: "L0"
+      page_oncall: true
+  L2:
+    description: "影響するコンポーネントの停止（補助は自動、コアは人が承認）"
+    aux_auto_stop: true
+    core_auto_stop: false
+  L3:
+    description: "利用者の限定（事前合意表に基づく）"
+    auto_trigger: false
+    oncall_timeout_preapproved_sublevels: []
+    sublevels:
+      L3-a:
+        description: "新規アカウント登録と非必須の匿名書き込みを制限する"
+        requires_human_approval: true
+      L3-b:
+        description: "既存サインイン済みの利用者に限定する"
+        requires_human_approval: true
+      L3-c:
+        description: "事前登録した許可リストの利用者・送信元に限定する（不在時自動適用は不可）"
+        requires_human_approval: true
+  L4:
+    description: "全面メンテナンス（静的コンテンツを配信している場合は案内を維持）"
+    auto_trigger: false
+    keep_static_shell: true
+
+escalation:
+  tiers:
+    - level: 1
+      role: "primary_oncall"
+      ack_timeout_minutes: 15
+    - level: 2
+      role: "secondary_oncall"
+      ack_timeout_minutes: 30
+    - level: 3
+      role: "incident_commander"
+      ack_timeout_minutes: null
+  no_response_fallback:
+    after_minutes: 30
+    auto_l4: false
+    auto_stop_core: false
+    actions:
+      aux_emergency: "keep_stopped_and_continue_patch"
+      # カナリアで 2 回外れたが、止めて適用することを前もって承認していないときの動作。承認があれば canary-defaults.yaml に従う（ADR-0064）
+      core_with_fix: "short_canary_then_keep_old_with_L1_and_page"
+      # 新旧の版を同時に動かせないコア（ADR-0062）
+      # 前もっての承認があれば maintenance.yaml に従う（ADR-0069）
+      core_with_fix_cannot_overlap: "apply_L1_keep_paging_and_wait_for_next_schedule"
+      core_without_fix: "apply_L1_or_preapproved_L3ab_and_continue_high_priority_page"
+      all_aux_stopped: "keep_core_apply_L1_or_preapproved_L3ab_and_page"
+      core_major_update: "wait_for_business_hours"

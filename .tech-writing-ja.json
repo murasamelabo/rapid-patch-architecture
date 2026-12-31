@@ -1,0 +1,8 @@
+{
+  "acronymsIgnore": [
+    "OS", "URL", "HTTP", "HTTPS", "JSON", "YAML", "HTML", "SVG", "PNG",
+    "DB", "API", "SDK", "CLI", "CI", "CD", "CI/CD", "IaC", "OIDC",
+    "WAF", "CDN", "VPC", "ALB", "DNS", "IP", "ACL", "HA", "ID",
+    "SNS", "OSS", "PR", "SHA", "CVE", "SBOM", "TLS"
+  ]
+}

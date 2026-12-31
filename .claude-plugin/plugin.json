@@ -1,0 +1,8 @@
+{
+  "name": "rapid-patch",
+  "description": "脆弱性の修正版を自動で適用し続けられるシステムを、ヒアリングから、構成案、構成図、IaC、評価まで、AI と一緒に作る",
+  "author": { "name": "murasamelabo" },
+  "homepage": "https://github.com/murasamelabo/rapid-patch-architecture",
+  "license": "MIT",
+  "keywords": ["security", "patch", "architecture", "bicep", "terraform"]
+}

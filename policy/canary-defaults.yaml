@@ -1,0 +1,79 @@
+# カナリア判定の共通の初期値
+# 判断と根拠: docs/adr/0008-canary-initial-thresholds.md
+# 変えるときは、理由を書いてレビューを受ける（docs/adr/0004-canary-defaults-and-exceptions.md）
+version: 1
+
+# 新版への配分（%）。判断と根拠: docs/adr/0013-canary-steps.md
+steps: [5, 25, 50, 100]
+
+observation:
+  # 1 段階の観測時間
+  duration_seconds: 300
+  # 新版に要る最低リクエスト数
+  min_requests: 300
+  # 件数が足りないとき、または指標が届くのが遅れているときに延ばす上限（提案）
+  max_duration_seconds: 900
+
+# 同じ時間帯の旧版と比べる
+thresholds:
+  # エラー率の差（新版 - 旧版、ポイント）。エラーは HTTP 5xx とする（提案）
+  error_rate_increase_points: 1.0
+  # p95 遅延の比（新版 / 旧版）
+  latency_p95_ratio: 1.2
+
+# 判定できないときの動き
+on_insufficient_requests: rollback
+on_missing_metrics: rollback
+
+# 短いカナリア: docs/adr/0015-emergency-mode.md
+# コア コンポーネントの緊急時に使う
+# 補助コンポーネントの定期更新、予約した適用、至急の適用にも使う: docs/adr/0027-order-and-preemption.md、docs/adr/0070-update-timing-per-workload.md
+# 書いていない値は、上の初期値と同じ
+short:
+  steps: [25, 100]
+  observation:
+    duration_seconds: 120
+    min_requests: 300
+    max_duration_seconds: 360
+
+# 100% に切り替えたあとの見守り（提案）。悪化したら、カナリアで外れたときと同じに扱う: docs/adr/0064-canary-failure-policy.md
+watch_after_switch:
+  duration_seconds: 300
+  compare_with: recorded_before_switch
+
+# 旧版に戻して 1 回やり直しても、もう一度外れたあとの動き: docs/adr/0064-canary-failure-policy.md
+# 使い方の説明: docs/delivery.md の「カナリアで外れたあとの動き」
+after_second_failure:
+  # 原因の修正版の扱い。rollback（旧版の部品のまま、期限を付けて残す）か maintenance（次のメンテナンス時間に適用する）
+  default: rollback
+  # コンポーネントごとに変えるときに書く。例: order-api: maintenance
+  components: {}
+  # 更新を自動で分けて原因を探す回数。絞れなければ、残った組をまとめて外す
+  split_max_rounds: 3
+  # 外した修正版を含む組み合わせを、平常の更新で流し直さない
+  rerun_failed_combination: false
+  excluded_max_days: 30
+  # 悪用（攻撃コードの公開を含む）が確認されたら、上の設定によらず、メンテナンスに入って適用する
+  # 悪用が確認され、緊急とみなす条件（triage.yaml）がそろったとき
+  when_exploited:
+    action: maintenance
+    # 満たさないコアでは、without_approval の動作をする
+    requires_tested_candidate: true
+    requires_baseline_before_stop: true
+    # コアを止めることの、前もっての承認を、コンポーネントごとに書く
+    # 書いていないコアと、期限が切れたコアでは、without_approval の動作をする。補助には要らない
+    # 例:
+    #   approvals:
+    #     order-api:
+    #       approved_by: "<ROLE>"
+    #       approved_on: "<YYYY-MM-DD>"
+    #       valid_days: 365
+    approvals: {}
+    # 前もっての承認で、1 度に止めるコアの数。途中で確かめられなければ、残りは止めない（ADR-0069）
+    # maintenance.yaml の承認で止める、混在できないコアも合わせて、配信オーケストレーターが数える
+    max_concurrent_stops: 1
+    notice_minutes_before: 15
+    max_minutes: 30
+    # 旧版には悪用された脆弱性が残っているので、自動では再開しない
+    on_verify_failure: stay_stopped_and_page
+    without_approval: page_then_L1

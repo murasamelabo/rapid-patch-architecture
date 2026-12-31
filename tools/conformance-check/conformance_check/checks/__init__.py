@@ -1,0 +1,1 @@
+"""Static compliance check modules."""

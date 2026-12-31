@@ -1,0 +1,33 @@
+# コンポーネント別の権限と外向き通信の単一許可表（ADR-0050）
+# 全コンポーネントを列挙し、専用の実行 ID を割り当てる。長期シークレットやワイルドカード宛先は書かない。
+version: 1
+
+components:
+  core-api:
+    tier: core
+    exposure: public
+    role: api
+    runtime_identity: id-core-api
+    inbound:
+      - "edge:/api/core/*"
+    store_queue_permissions:
+      - "core-db:readwrite"
+    static_storage_permissions: []
+    secret_refs: []
+    egress:
+      - "core-db"
+      - "monitoring"
+  aux-api:
+    tier: aux
+    exposure: public
+    role: api
+    runtime_identity: id-aux-api
+    inbound:
+      - "edge:/api/aux/*"
+    store_queue_permissions:
+      - "aux-store:read"
+    static_storage_permissions: []
+    secret_refs: []
+    egress:
+      - "aux-store"
+      - "monitoring"

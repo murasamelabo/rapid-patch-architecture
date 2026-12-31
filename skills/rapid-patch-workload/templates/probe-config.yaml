@@ -1,0 +1,40 @@
+# 層 2 実行時プローブ設定のひな形（tools/conformance-check/check.py probe）
+# 読み取り専用エンドポイントと、明示的に用意した試験用エンドポイントだけを指定する。
+# 実環境のシークレットやトークンは書かない。
+version: 1
+timeout_seconds: 5.0
+health_max_seconds: 2.0
+
+health_urls:
+  - "https://<EDGE_HOST>/healthz"
+
+# エッジ（WAF）を経由しない直接アクセスが拒否されることを確かめる URL（I-08）
+direct_origin_urls:
+  - "https://<ORIGIN_HOST>/healthz"
+
+# 画面を持つ構成（has_ui: true）の場合のみ指定する
+# ui_entry_url: "https://<EDGE_HOST>/"
+# status_file_url: "https://<EDGE_HOST>/runtime-status.json"
+
+# ブラウザーからのサインイン機能（has_browser_signin: true）がある場合のみ指定する
+# auth_probe:
+#   url: "https://<EDGE_HOST>/auth/refresh"
+#   bad_origin: "https://attacker.invalid"
+#   # __Host-session や __Secure-refresh を返す認証用エンドポイント（ログイン途中の一時 Cookie は対象外）
+#   cookie_check_url: "https://<EDGE_HOST>/auth/test-cookie"
+
+# 試験用区画（I-09）でべき等性（B-3）を検証するエンドポイント（任意）
+# idempotency_probe:
+#   url: "https://<EDGE_HOST>/api/test-idempotent"
+#   key_header: "Idempotency-Key"
+#   key_value: "conformance-probe-0001"
+#   compare_json_field: "receipt_id"
+#   body:
+#     synthetic: true
+
+# 停止中の補助コンポーネントに対する代替表示・代替の応答（D-6・B-9）
+# fallback_probes:
+#   - url: "https://<EDGE_HOST>/api/aux/health"
+#     expected_status: 200
+#     max_seconds: 2.0
+#     contains: "fallback"

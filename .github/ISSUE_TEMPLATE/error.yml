@@ -1,0 +1,15 @@
+name: 誤りの指摘
+description: 事実の誤り、古い仕様、リンク切れ、誤字をお知らせください
+labels: [error]
+body:
+  - type: input
+    id: place
+    attributes: { label: 場所, description: ページの名前と見出し }
+    validations: { required: true }
+  - type: textarea
+    id: error
+    attributes: { label: 誤りと、正しい内容 }
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes: { label: 根拠, description: 公式ドキュメントの URL など }
